@@ -157,9 +157,14 @@ class SemanticRewriter:
                 prompt_words = len(user_prompt.split())
                 dynamic_max_tokens = min(2048, max(500, int(prompt_words * 2.5)))
 
-                # Candidate fallback models if configured model is decommissioned or returns 404/400
+                # Candidate fallback models if configured model is decommissioned, unavailable, or rate-limited
                 models_to_try = [self.groq_model]
-                for fallback_m in ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]:
+                for fallback_m in [
+                    "openai/gpt-oss-120b",
+                    "llama-3.3-70b-versatile",
+                    "openai/gpt-oss-20b",
+                    "qwen/qwen3.8-27b",
+                ]:
                     if fallback_m not in models_to_try:
                         models_to_try.append(fallback_m)
 
@@ -182,9 +187,19 @@ class SemanticRewriter:
                             return cleaned_choice
                     except Exception as model_err:
                         err_str = str(model_err)
-                        if "404" in err_str or "model_not_found" in err_str or "decommissioned" in err_str:
+                        is_retryable = any(
+                            token in err_str
+                            for token in (
+                                "404",
+                                "model_not_found",
+                                "decommissioned",
+                                "429",
+                                "rate_limit_exceeded",
+                            )
+                        )
+                        if is_retryable:
                             logger.warning(
-                                "Groq model '%s' unavailable (%s). Trying fallback model...",
+                                "Groq model '%s' unavailable/rate-limited (%s). Trying fallback model...",
                                 attempt_model,
                                 err_str,
                             )
