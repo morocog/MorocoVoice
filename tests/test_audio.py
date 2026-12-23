@@ -113,3 +113,63 @@ def test_vad_context_continuity():
     vad.reset()
     assert np.all(vad._context == 0.0)
 
+
+def test_head_silence_truncation_keeps_preroll():
+    """Verify AudioRecorder trims leading silence while preserving head_preroll_chunks."""
+    import time
+    from unittest.mock import MagicMock
+
+    from app.audio.recorder import AudioRecorder
+
+    vad = MagicMock()
+    rec = AudioRecorder(
+        sample_rate=16000,
+        block_size=512,
+        vad=vad,
+        silence_cutoff_seconds=0.0,
+        head_preroll_chunks=2,
+    )
+    rec._is_recording = True
+    rec._start_time = time.perf_counter()
+
+    # 5 silence chunks followed by 2 speech chunks
+    vad.is_speech_chunk.return_value = False
+    for i in range(5):
+        rec._audio_callback(np.full((512, 1), float(i), dtype=np.float32), 512, None, None)
+
+    vad.is_speech_chunk.return_value = True
+    for i in range(5, 7):
+        rec._audio_callback(np.full((512, 1), float(i), dtype=np.float32), 512, None, None)
+
+    buf = rec.stop()
+    # Speech starts at index 5; with preroll=2 we trim chunks 0,1,2 and keep chunks 3,4,5,6
+    assert len(buf) == 4 * 512
+    assert buf[0] == 3.0
+    assert buf[-1] == 6.0
+
+
+def test_head_silence_truncation_preserves_buffer_when_no_speech():
+    """Verify buffer is NOT discarded when VAD never reports speech."""
+    import time
+    from unittest.mock import MagicMock
+
+    from app.audio.recorder import AudioRecorder
+
+    vad = MagicMock()
+    vad.is_speech_chunk.return_value = False
+    rec = AudioRecorder(
+        sample_rate=16000,
+        block_size=512,
+        vad=vad,
+        silence_cutoff_seconds=0.0,
+        head_preroll_chunks=2,
+    )
+    rec._is_recording = True
+    rec._start_time = time.perf_counter()
+
+    for _ in range(4):
+        rec._audio_callback(np.zeros((512, 1), dtype=np.float32), 512, None, None)
+
+    buf = rec.stop()
+    assert len(buf) == 4 * 512
+

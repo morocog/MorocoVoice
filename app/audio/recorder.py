@@ -33,6 +33,7 @@ class AudioRecorder:
         max_duration_seconds: float = 60.0,
         silence_cutoff_seconds: float = 1.2,
         vad: VoiceActivityDetector | None = None,
+        head_preroll_chunks: int = 2,
         on_max_duration_reached: Callable[[], None] | None = None,
         on_silence_cutoff: Callable[[], None] | None = None,
     ) -> None:
@@ -41,6 +42,7 @@ class AudioRecorder:
         self.max_duration_seconds = max_duration_seconds
         self.silence_cutoff_seconds = silence_cutoff_seconds
         self.vad = vad
+        self.head_preroll_chunks = max(0, head_preroll_chunks)
         self.on_max_duration_reached = on_max_duration_reached
         self.on_silence_cutoff = on_silence_cutoff
 
@@ -52,6 +54,7 @@ class AudioRecorder:
         self._total_chunks_count = 0
         self._speech_chunks_count = 0
         self._consecutive_silence_chunks = 0
+        self._first_speech_chunk_idx: int | None = None
 
     def start(self) -> None:
         """Start non-blocking audio capture stream."""
@@ -64,6 +67,7 @@ class AudioRecorder:
             self._total_chunks_count = 0
             self._speech_chunks_count = 0
             self._consecutive_silence_chunks = 0
+            self._first_speech_chunk_idx = None
             self._is_recording = True
             self._start_time = time.perf_counter()
 
@@ -104,6 +108,8 @@ class AudioRecorder:
                 logger.debug("VAD chunk evaluation error: %s", e)
 
         with self._lock:
+            if is_speech and self._first_speech_chunk_idx is None:
+                self._first_speech_chunk_idx = len(self._frames)
             self._frames.append(chunk)
             self._total_chunks_count += 1
             if is_speech:
@@ -150,10 +156,28 @@ class AudioRecorder:
 
         with self._lock:
             if not self._frames:
+                self._first_speech_chunk_idx = None
                 return np.array([], dtype=np.float32)
-            concatenated = np.concatenate(self._frames)
+
+            frames_to_concat = self._frames
+            trimmed_chunks = 0
+            if self.vad is not None and self._first_speech_chunk_idx is not None:
+                trim_idx = max(0, self._first_speech_chunk_idx - self.head_preroll_chunks)
+                if trim_idx > 0:
+                    frames_to_concat = self._frames[trim_idx:]
+                    trimmed_chunks = trim_idx
+
+            concatenated = np.concatenate(frames_to_concat)
             self._frames.clear()
+            self._first_speech_chunk_idx = None
             duration_s = len(concatenated) / self.sample_rate
+            if trimmed_chunks > 0:
+                trimmed_ms = (trimmed_chunks * self.block_size / self.sample_rate) * 1000.0
+                logger.info(
+                    "Head silence truncation removed %d chunks (%.1f ms) of leading silence.",
+                    trimmed_chunks,
+                    trimmed_ms,
+                )
             logger.info("Audio capture stopped. Buffer length: %d samples (%.2f s).", len(concatenated), duration_s)
             return concatenated
 

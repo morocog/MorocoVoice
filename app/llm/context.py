@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -92,6 +93,93 @@ def get_foreground_app_info() -> tuple[str, int, bool]:
     elevated = is_process_elevated(target_pid)
     logger.info("Foreground window inspected: %s (PID: %d, Elevated: %s)", process_name, target_pid, elevated)
     return (process_name, target_pid, elevated)
+
+
+def get_foreground_window_context() -> dict[str, str]:
+    """Capture process name, window title, and Win32 window class of the foreground window."""
+    hwnd = ctypes.windll.user32.GetForegroundWindow()
+    if not hwnd:
+        return {"process_name": "", "window_title": "", "window_class": ""}
+
+    pid = wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    target_pid = pid.value
+
+    process_name = ""
+    h_process = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, target_pid)
+    if h_process:
+        try:
+            buf = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(1024)
+            if ctypes.windll.kernel32.QueryFullProcessImageNameW(h_process, 0, buf, ctypes.byref(size)):
+                process_name = Path(buf.value).name.lower()
+        finally:
+            ctypes.windll.kernel32.CloseHandle(h_process)
+
+    window_title = ""
+    try:
+        title_len = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+        if title_len > 0:
+            title_buf = ctypes.create_unicode_buffer(title_len + 1)
+            copied = ctypes.windll.user32.GetWindowTextW(hwnd, title_buf, title_len + 1)
+            if copied > 0:
+                window_title = title_buf.value.strip()
+    except Exception as exc:
+        logger.debug("GetWindowTextW failed: %s", exc)
+
+    window_class = ""
+    try:
+        class_buf = ctypes.create_unicode_buffer(256)
+        copied = ctypes.windll.user32.GetClassNameW(hwnd, class_buf, 256)
+        if copied > 0:
+            window_class = class_buf.value.strip()
+    except Exception as exc:
+        logger.debug("GetClassNameW failed: %s", exc)
+
+    logger.debug(
+        "Foreground context captured (process=%s, title_len=%d, class=%s).",
+        process_name or "unknown",
+        len(window_title),
+        window_class or "unknown",
+    )
+    return {
+        "process_name": process_name,
+        "window_title": window_title,
+        "window_class": window_class,
+    }
+
+
+def build_asr_context_prompt(
+    window_title: str = "",
+    process_name: str = "",
+    window_class: str = "",
+    max_chars: int = 120,
+) -> str:
+    """Build a compact, sanitized ASR priming prompt from active window metadata."""
+    parts: list[str] = []
+
+    clean_proc = process_name.strip().lower()
+    if clean_proc and clean_proc != "unknown.exe":
+        app_label = clean_proc[:-4] if clean_proc.endswith(".exe") else clean_proc
+        parts.append(app_label)
+
+    clean_title = re.sub(r"\s+", " ", window_title).strip()
+    clean_title = "".join(ch for ch in clean_title if ch.isprintable()).strip()
+    if clean_title:
+        parts.append(clean_title)
+    elif window_class.strip():
+        clean_class = re.sub(r"\s+", " ", window_class).strip()
+        clean_class = "".join(ch for ch in clean_class if ch.isprintable()).strip()
+        if clean_class:
+            parts.append(clean_class)
+
+    if not parts:
+        return ""
+
+    prompt = "Contexto: " + " - ".join(parts)
+    if len(prompt) > max_chars:
+        prompt = prompt[: max_chars - 3].rstrip() + "..."
+    return prompt
 
 
 def get_selected_text() -> str:

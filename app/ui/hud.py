@@ -71,32 +71,32 @@ class FloatingHUD:
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         self.root.attributes("-alpha", 0.94)
-        self.root.configure(bg="#121212")
+        self.root.configure(bg="#14110F")
 
-        # Frame container with Spotify pill / card look
+        # Frame container with warm earthy floating capsule look
         self.frame = tk.Frame(
             self.root,
-            bg="#181818",
+            bg="#1E1A17",
             highlightthickness=1,
-            highlightbackground="#282828",
+            highlightbackground="#473E36",
             cursor="fleur",
         )
         self.frame.pack(fill=tk.BOTH, expand=True, padx=2, pady=2)
 
         # Status icon / dot
         self.icon_canvas = tk.Canvas(
-            self.frame, width=18, height=18, bg="#181818", highlightthickness=0, cursor="fleur"
+            self.frame, width=18, height=18, bg="#1E1A17", highlightthickness=0, cursor="fleur"
         )
         self.icon_canvas.pack(side=tk.LEFT, padx=(12, 6), pady=6)
-        self.status_dot = self.icon_canvas.create_oval(2, 2, 16, 16, fill="#EF4444", outline="")
+        self.status_dot = self.icon_canvas.create_oval(3, 3, 15, 15, fill="#D46A5E", outline="")
 
         # Status label
         self.label = tk.Label(
             self.frame,
             text="MorocoVoice",
             font=self._font_tuple,
-            fg="#FFFFFF",
-            bg="#181818",
+            fg="#F3ECE4",
+            bg="#1E1A17",
             cursor="fleur",
             anchor="w",
         )
@@ -107,14 +107,14 @@ class FloatingHUD:
             self.frame,
             text="✕",
             font=("Segoe UI", 9),
-            fg="#727272",
-            bg="#181818",
+            fg="#7D7267",
+            bg="#1E1A17",
             cursor="hand2",
         )
         self.close_btn.pack(side=tk.RIGHT, padx=(0, 12), pady=6)
         self.close_btn.bind("<Button-1>", lambda e: self.hide())
-        self.close_btn.bind("<Enter>", lambda e: self.close_btn.configure(fg="#FFFFFF"))
-        self.close_btn.bind("<Leave>", lambda e: self.close_btn.configure(fg="#727272"))
+        self.close_btn.bind("<Enter>", lambda e: self.close_btn.configure(fg="#F3ECE4"))
+        self.close_btn.bind("<Leave>", lambda e: self.close_btn.configure(fg="#7D7267"))
 
         # Enable mouse dragging across all widgets with screen coordinates
         for widget in (self.frame, self.label, self.icon_canvas):
@@ -220,20 +220,25 @@ class FloatingHUD:
         self._reposition()
 
         if state == AppState.RECORDING:
-            self.icon_canvas.itemconfig(self.status_dot, fill="#EF4444")
-            self.label.configure(text=text, fg="#FFFFFF")
+            self.frame.configure(highlightbackground="#C97A4B")
+            self.icon_canvas.itemconfig(self.status_dot, fill="#C97A4B")
+            self.label.configure(text=text, fg="#F3ECE4")
         elif state == AppState.PROCESSING:
-            self.icon_canvas.itemconfig(self.status_dot, fill="#38BDF8")
-            self.label.configure(text=text, fg="#E0F2FE")
+            self.frame.configure(highlightbackground="#E09A6C")
+            self.icon_canvas.itemconfig(self.status_dot, fill="#E09A6C")
+            self.label.configure(text=text, fg="#F8DFCE")
         elif state == AppState.INJECTING:
-            self.icon_canvas.itemconfig(self.status_dot, fill="#1DB954")
-            self.label.configure(text=text, fg="#FFFFFF")
+            self.frame.configure(highlightbackground="#81A684")
+            self.icon_canvas.itemconfig(self.status_dot, fill="#81A684")
+            self.label.configure(text=text, fg="#F3ECE4")
         elif state == AppState.ERROR:
-            self.icon_canvas.itemconfig(self.status_dot, fill="#FECA66")
-            self.label.configure(text=text, fg="#FEF3C7")
+            self.frame.configure(highlightbackground="#D9A05B")
+            self.icon_canvas.itemconfig(self.status_dot, fill="#D9A05B")
+            self.label.configure(text=text, fg="#FDE68A")
         else:
-            self.icon_canvas.itemconfig(self.status_dot, fill="#B3B3B3")
-            self.label.configure(text=text, fg="#B3B3B3")
+            self.frame.configure(highlightbackground="#473E36")
+            self.icon_canvas.itemconfig(self.status_dot, fill="#B5A89B")
+            self.label.configure(text=text, fg="#B5A89B")
 
         # Single cancellable auto-dismiss safety watchdog
         if self._auto_dismiss_timer is not None:

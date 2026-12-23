@@ -174,19 +174,32 @@ class EngineManager:
         except Exception as exc:
             logger.debug("Background local engine pre-warm skipped or offline: %s", exc)
 
-    def transcribe(self, audio_data: np.ndarray) -> TranscriptionResult:
+    def _compose_initial_prompt(self, context_prompt: str | None = None) -> str:
+        """Merge custom vocabulary prompt with optional active-window ASR priming context."""
+        base = self.initial_prompt.strip()
+        ctx = (context_prompt or "").strip()
+        if base and ctx:
+            return f"{base}. {ctx}"
+        return base or ctx
+
+    def transcribe(
+        self,
+        audio_data: np.ndarray,
+        context_prompt: str | None = None,
+    ) -> TranscriptionResult:
         """Transcribe audio with cloud-first policy, automatic local fallback, and deterministic vocabulary post-processing."""
         if len(audio_data) == 0:
             return TranscriptionResult(
                 text="", language=self.config.stt_language, duration_ms=0.0, confidence=1.0, engine=self.active_engine
             )
 
+        effective_prompt = self._compose_initial_prompt(context_prompt)
         raw_result: TranscriptionResult | None = None
 
         # Path 1: Cloud STT (Groq)
         if self.active_engine == AudioEngineType.CLOUD and self.cloud_engine is not None:
             try:
-                candidate = self.cloud_engine.transcribe(audio_data, initial_prompt=self.initial_prompt)
+                candidate = self.cloud_engine.transcribe(audio_data, initial_prompt=effective_prompt)
                 if not is_hallucination(candidate.text):
                     raw_result = candidate
                 else:
@@ -200,7 +213,7 @@ class EngineManager:
         # Path 2: Local STT Fallback
         if raw_result is None:
             logger.info("Executing local faster-whisper transcription fallback...")
-            raw_result = self.local_engine.transcribe(audio_data, initial_prompt=self.initial_prompt)
+            raw_result = self.local_engine.transcribe(audio_data, initial_prompt=effective_prompt)
 
         # Path 3: Apply deterministic vocabulary correction
         corrected_text = apply_vocabulary_post_processing(raw_result.text, self.vocabulary_terms)

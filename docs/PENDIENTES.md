@@ -8,19 +8,9 @@
 
 ---
 
-## 🔴 0. PENDIENTE CRÍTICO INMEDIATO (ACCIÓN AL LLEGAR A CASA)
+## 🔴 0. Pendiente crítico inmediato (resuelto)
 
-> 💡 **Validación Rápida con 1 Clic en Obsidian:** Haz clic directamente sobre la casilla [ ] para marcarla como [x] una vez subido el repositorio en GitHub.
-
-- [ ] **[P0 URGENTE - MOROCOVOICE ANDROID] Creación y empuje del repositorio remoto en GitHub desde laptop de Casa:**
-  - **Ubicación local en Casa:** `C:\Users\moroc\Documents\GitHub\morocovoice-android`
-  - **REGLA DE ORO:** **NO ejecutar `sync.cmd pull` primero.** Lo primero es asegurar el código Android probando y subiendo a GitHub:
-    1. `cd C:\Users\moroc\Documents\GitHub\morocovoice-android`
-    2. `if (-not (Test-Path .git)) { git init -b main }`
-    3. `git add -A ; git commit -m "feat(core): initial release of MorocoVoice Android for Galaxy S24"`
-    4. `gh repo create morocog/morocovoice-android --private --source=. --remote=origin --push`
-    5. `gh repo view morocog/morocovoice-android --web`
-  - Tras este paso, el cierre habitual con `sync.cmd push` sincronizará el estado completo sin advertencias ni códigos huérfanos.
+- [x] **[P0 URGENTE - MOROCOVOICE ANDROID] Creación y empuje del repositorio remoto en GitHub:** Ya resuelto y verificado el 2026-12-22: `morocovoice-android` ya cuenta con `origin` en `https://github.com/morocog/morocovoice-android.git` y último commit `683c16b` (`AL DIA [OK]`). No se requirió re-inicializar con `git init`.
 
 ---
 
@@ -29,6 +19,7 @@
 > 💡 **Validación rápida con 1 clic en Obsidian:** Haz clic directamente sobre la casilla `[x]` para consultar los ítems consolidados en producción.
 
 - [x] **[REDISEÑO SPOTIFY DESKTOP UI/UX & CÁPSULA HUD DINÁMICA]** Rediseñado el centro de control (`app/ui/settings_window.py`) con botones tipo cápsula dibujados en Canvas (`PillButton` con soporte de foco por teclado, bordes redondeados y hover suave), disposición de atajos en dos niveles sin truncamiento de botones ni etiquetas, y cálculo dinámico de ancho y alto con conciencia de DPI en `FloatingHUD` (`app/ui/hud.py`). *(Resuelto v1.0.5)*
+- [x] **[REDISEÑO DEEP GRAPHITE / TELAT CELESTE Y DROPDOWNS STT/LLM (PC + ANDROID)]** Unificado el look and feel en PC (`app/ui/settings_window.py`, `app/ui/hud.py`) y Android (`ui/theme/Theme.kt`, `MainActivity.kt`, `HistoryScreen.kt`, `DictionaryScreen.kt`, `SnippetsScreen.kt`, `HudPillView.kt`) con paleta grafito profunda (`#0B0D12` / `#13161E` / `#262C3A`) y acento celeste Telat (`#3284C6`). Eliminados emojis de encabezados y botones en PC (emblema de onda en Canvas y controles sobrios). Agregados menús desplegables ordenados de forma descendente por preferencia y calidad para STT (`whisper-large-v3`, `whisper-large-v3-turbo`) y LLM (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`), además de persistencia `stt_model` en `AppPreferences.kt`. Validado con `pytest` (`68 passed in 7.62s`) y `s24-adb.cmd build morocovoice-android` (`BUILD SUCCESSFUL`). *(Resuelto 2026-12-22)*
 - [x] **[CAPTURA DE TECLA WINDOWS (`VK_LWIN`/`VK_RWIN`) & SANEAMIENTO EGM REVIEW LOOP]** Corregido el capturador interactivo de atajos (`resolve_captured_hotkey_event`) para detectar la tecla Windows mediante `GetAsyncKeyState` y seguimiento de modificadores, evitando que `Win + Space` se guardara como solo `space`. Resuelta la sobreescritura forzada `LOCAL -> CLOUD`, eliminado el campo obsoleto de retardo de pegado en la interfaz, unificada la validación de claves en `app/config.py`, y centralizados los temporizadores cancelables del HUD. *(Resuelto v1.0.5)*
 - [x] **[REDISEÑO Y OPTIMIZACIÓN DEL MODAL DE CONFIGURACIÓN]** Resuelto el problema de botones cortados/apachurrados en el pie de ventana. Invertido el orden de empaque en Tkinter asegurando prioridad de anclaje para la barra de acciones inferior, ampliada la geometría a 1140x740 en 2 columnas sin barras de desplazamiento innecesarias y estilizado en modo oscuro nativo para selectores Combobox y Scrollbar. *(Resuelto v1.0.4 / v1.0.5)*
 - [x] **[P0 RESTAURACIÓN DE REFINAMIENTO SEMÁNTICO & MODELO GROQ]** Detectado error 404 por descomisión de `llama-3.1-8b-instant` en Groq. Migrado a `qwen/qwen3.8-27b` como modelo primario e implementada lista de contingencia multimodelo (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`) con limpieza de etiquetas `<think>`, restaurando puntuación, mayúsculas y signos de interrogación `¿...?`. *(Resuelto v1.0.4 / v1.0.5)*
@@ -63,8 +54,8 @@
 ### 2A · Arquitectura y rendimiento
 - [ ] **Aceleración CUDA opcional:** Permitir selección de GPU NVIDIA en `LocalWhisperEngine` cuando `ctranslate2` detecte hardware compatible con cuDNN.
 - [ ] **Warm Connection & Pre-Streaming (Lección Wispr Flow):** Pre-calentar la conexión hacia la API (Groq/Whisper) o mantener canal HTTP/2 / streaming en cuanto se detecta la intención o el atajo para abatir la latencia de primer token a < 200 ms.
-- [ ] **Head Silence Truncation:** Descartar silencios iniciales del buffer de audio antes de despachar al motor STT para evitar alucinaciones al inicio de frase.
-- [ ] **Context Injection (ASR Priming):** Capturar el título y clase de la ventana activa en Windows (`GetForegroundWindow` / `GetWindowText`) e inyectar el nombre de la app o documento como parámetro `prompt` a Whisper para sesgar el vocabulario hacia términos técnicos y nombres propios corporativos.
+- [x] **Head Silence Truncation:** Implementado en `app/audio/recorder.py` con rastreo de `_first_speech_chunk_idx` y pre-roll configurable (`head_preroll_chunks=2`, 64 ms a 32 ms/bloque) para recortar silencios iniciales sin cortar la primera consonante y preservando el buffer completo si VAD no detecta voz. *(Resuelto 2026-12-22, 68/68 tests)*
+- [x] **Context Injection (ASR Priming):** Implementado en `app/llm/context.py` (`get_foreground_window_context` y `build_asr_context_prompt` con `GetForegroundWindow`/`GetWindowTextW`/`GetClassNameW`, saneamiento y tope de 120 chars), fusionado con el vocabulario en `app/engine/engine_manager.py` (`_compose_initial_prompt`) e integrado al iniciar dictado en `app/main.py`. *(Resuelto 2026-12-22, 68/68 tests)*
 
 ### 2B · UX avanzada
 - [ ] **Selector de dispositivo de audio en ajustes:** Permitir elegir el micrófono deseado en lugar del predeterminado de Windows.

@@ -23,22 +23,25 @@ logger = get_logger("tray")
 
 
 def create_tray_icon_image() -> Image.Image:
-    """Procedurally create a high-contrast vibrant 64x64 RGBA system tray icon."""
+    """Load the HD earthy vintage microphone icon for the system tray, with procedural fallback."""
+    from pathlib import Path
+
+    icon_png = Path(__file__).resolve().parent / "morocovoice_icon.png"
+    if icon_png.exists():
+        try:
+            return Image.open(icon_png).convert("RGBA")
+        except Exception:
+            pass
+
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # Vibrant Telat Blue solid badge background
-    draw.ellipse([2, 2, 62, 62], fill="#3284C6", outline="#FECA66", width=2)
-
-    # Crisp white microphone capsule shape
-    draw.rounded_rectangle([25, 14, 39, 36], radius=7, fill="#FFFFFF")
-
-    # Microphone arc / holder in pure white
-    draw.arc([18, 22, 46, 42], start=0, end=180, fill="#FFFFFF", width=4)
-    # Microphone stem & base in pure white
-    draw.line([32, 42, 32, 52], fill="#FFFFFF", width=4)
-    draw.line([22, 52, 42, 52], fill="#FFFFFF", width=4)
-
+    # Fallback warm espresso & terracotta bronze badge
+    draw.ellipse([2, 2, 62, 62], fill="#1B1714", outline="#C97A4B", width=3)
+    draw.rounded_rectangle([25, 14, 39, 36], radius=7, fill="#E09A6C")
+    draw.arc([18, 22, 46, 42], start=0, end=180, fill="#F3ECE4", width=3)
+    draw.line([32, 42, 32, 52], fill="#F3ECE4", width=3)
+    draw.line([22, 52, 42, 52], fill="#F3ECE4", width=3)
     return img
 
 

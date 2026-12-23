@@ -1,8 +1,8 @@
 """Visual settings modal window for MorocoVoice.
 
-Spotify-inspired dark theme UI with a wide 2-column layout (zero unnecessary scroll),
-interactive keycap chips with spacious non-clipping controls, Canvas-drawn pill buttons,
-dark ttk selectors, direct synchronization to config.json, and crash-proof in-dock notifications.
+Modern warm-earthy dark UI (Espresso + Terracotta + Sage) with editorial typography,
+clean 2-column layout, interactive keycap chips, Canvas-drawn pill buttons,
+ranked dropdown selectors for STT and LLM models, and direct sync to config.json.
 """
 
 from __future__ import annotations
@@ -34,23 +34,37 @@ logger = get_logger("settings_ui")
 # Backward-compatible alias for unit tests importing _persist_groq_api_key_to_env
 _persist_groq_api_key_to_env = persist_groq_api_key_to_env
 
-# Spotify-inspired Design System Palette
-COLOR_CANVAS = "#121212"        # Base canvas background
-COLOR_PANEL = "#181818"         # Elevated card / panel background
-COLOR_PANEL_HOVER = "#242424"   # Hover state for cards / pills
-COLOR_CARD_BORDER = "#282828"   # Subtle card outline
-COLOR_INPUT_BG = "#222222"      # Input fields and selectors
-COLOR_INPUT_BORDER = "#333333"  # Subtle input outline
-COLOR_INPUT_FOCUS = "#1DB954"   # Active input border (Spotify green)
-COLOR_SPOTIFY = "#1DB954"       # Primary brand green
-COLOR_SPOTIFY_HOVER = "#1ED760" # Hover green
-COLOR_TEXT_WHITE = "#FFFFFF"    # Crisp primary text
-COLOR_TEXT_MUTED = "#B3B3B3"    # Subtitles and descriptions
-COLOR_TEXT_HINT = "#727272"     # Captions and placeholders
-COLOR_DANGER = "#F15E6C"        # Error state
-COLOR_GOLD = "#FECA66"          # Telat accent
-COLOR_CHIP_BG = "#282828"       # Keycap chip background
-COLOR_CHIP_BORDER = "#3E3E3E"   # Keycap chip border
+# Warm Earthy Design System (Espresso + Terracotta + Sage) aligned with Android
+COLOR_CANVAS = "#14110F"        # Deep warm espresso canvas
+COLOR_PANEL = "#1E1A17"         # Warm dark clay card surface
+COLOR_PANEL_HOVER = "#28221E"   # Subtle stone hover
+COLOR_CARD_BORDER = "#332C26"   # Warm hairline surface border
+COLOR_INPUT_BG = "#181412"      # Recessed warm input & selector background
+COLOR_INPUT_BORDER = "#473E36"  # Default warm outline
+COLOR_INPUT_FOCUS = "#C97A4B"   # Active focus ring (terracotta copper)
+COLOR_SPOTIFY = "#C97A4B"       # Primary accent (burnished terracotta, symbol kept for compatibility)
+COLOR_SPOTIFY_HOVER = "#E09A6C" # Primary hover accent (sunlit copper)
+COLOR_ACCENT_TEXT = "#1B140F"   # High-contrast espresso label on copper button
+COLOR_STATUS_OK = "#81A684"     # Muted sage olive status dot
+COLOR_TEXT_WHITE = "#F3ECE4"    # Warm alabaster cream primary text
+COLOR_TEXT_MUTED = "#B5A89B"    # Warm sandstone taupe secondary text
+COLOR_TEXT_HINT = "#7D7267"     # Muted earth gray captions
+COLOR_DANGER = "#D46A5E"        # Muted brick clay error state
+COLOR_GOLD = "#D9A05B"          # Warm ochre gold accent / warning
+COLOR_CHIP_BG = "#28221E"       # Keycap chip background
+COLOR_CHIP_BORDER = "#473E36"   # Keycap chip border
+
+# Ordered descending by preference and quality
+STT_MODEL_OPTIONS: list[tuple[str, str]] = [
+    ("whisper-large-v3", "whisper-large-v3  ·  Máxima precisión (recomendado)"),
+    ("whisper-large-v3-turbo", "whisper-large-v3-turbo  ·  Alta velocidad"),
+]
+
+LLM_MODEL_OPTIONS: list[tuple[str, str]] = [
+    ("qwen/qwen3.8-27b", "qwen/qwen3.8-27b  ·  Recomendado (equilibrio ES/EN)"),
+    ("openai/gpt-oss-120b", "openai/gpt-oss-120b  ·  Máxima capacidad"),
+    ("openai/gpt-oss-20b", "openai/gpt-oss-20b  ·  Ultra rápido"),
+]
 
 # Win32 Virtual-Key codes for Left/Right Windows keys
 VK_LWIN = 0x5B
@@ -535,10 +549,10 @@ class SettingsModal:
             )
 
             # Dropdown popup listbox dark theme options
-            self.window.option_add("*TCombobox*Listbox.background", "#1A1A1A")
+            self.window.option_add("*TCombobox*Listbox.background", "#28221E")
             self.window.option_add("*TCombobox*Listbox.foreground", COLOR_TEXT_WHITE)
             self.window.option_add("*TCombobox*Listbox.selectBackground", COLOR_SPOTIFY)
-            self.window.option_add("*TCombobox*Listbox.selectForeground", "#000000")
+            self.window.option_add("*TCombobox*Listbox.selectForeground", COLOR_ACCENT_TEXT)
             self.window.option_add("*TCombobox*Listbox.font", ("Segoe UI", 9))
             self.window.option_add("*TCombobox*Listbox.relief", "flat")
             self.window.option_add("*TCombobox*Listbox.borderWidth", "0")
@@ -565,24 +579,36 @@ class SettingsModal:
         brand_frame = tk.Frame(header, bg=COLOR_PANEL)
         brand_frame.pack(side=tk.LEFT, padx=24, pady=12)
 
-        icon_badge = tk.Frame(
-            brand_frame,
-            bg="#242424",
-            padx=8,
-            pady=6,
-            highlightthickness=1,
-            highlightbackground=COLOR_CARD_BORDER,
-        )
-        icon_badge.pack(side=tk.LEFT, padx=(0, 14))
+        self._header_icon_img = None
+        icon_png = Path(__file__).resolve().parent / "morocovoice_icon.png"
+        if icon_png.exists():
+            try:
+                self._header_icon_img = tk.PhotoImage(file=str(icon_png)).subsample(2, 2)
+            except Exception:
+                self._header_icon_img = None
 
-        icon_dot = tk.Label(
-            icon_badge,
-            text="🎙️",
-            font=("Segoe UI", 14),
-            bg="#242424",
-            fg=COLOR_SPOTIFY,
-        )
-        icon_dot.pack()
+        if self._header_icon_img is not None:
+            icon_lbl = tk.Label(
+                brand_frame,
+                image=self._header_icon_img,
+                bg=COLOR_PANEL,
+                highlightthickness=1,
+                highlightbackground=COLOR_CARD_BORDER,
+            )
+            icon_lbl.pack(side=tk.LEFT, padx=(0, 14))
+        else:
+            icon_badge = tk.Canvas(
+                brand_frame,
+                width=36,
+                height=36,
+                bg=COLOR_PANEL,
+                highlightthickness=0,
+            )
+            icon_badge.pack(side=tk.LEFT, padx=(0, 14))
+            icon_badge.create_oval(2, 2, 34, 34, fill="#28221E", outline=COLOR_SPOTIFY, width=1.5)
+            icon_badge.create_line(12, 14, 12, 22, fill=COLOR_TEXT_WHITE, width=2.4, capstyle=tk.ROUND)
+            icon_badge.create_line(18, 9, 18, 27, fill=COLOR_SPOTIFY_HOVER, width=2.6, capstyle=tk.ROUND)
+            icon_badge.create_line(24, 14, 24, 22, fill=COLOR_TEXT_WHITE, width=2.4, capstyle=tk.ROUND)
 
         title_box = tk.Frame(brand_frame, bg=COLOR_PANEL)
         title_box.pack(side=tk.LEFT)
@@ -590,14 +616,14 @@ class SettingsModal:
         tk.Label(
             title_box,
             text="MorocoVoice",
-            font=("Segoe UI", 13, "bold"),
+            font=("Georgia", 15, "bold"),
             fg=COLOR_TEXT_WHITE,
             bg=COLOR_PANEL,
         ).pack(anchor="w")
 
         tk.Label(
             title_box,
-            text="Centro de control de dictado y modelos de IA",
+            text="Dictado y refinamiento editorial",
             font=("Segoe UI", 8),
             fg=COLOR_TEXT_MUTED,
             bg=COLOR_PANEL,
@@ -605,9 +631,9 @@ class SettingsModal:
 
         version_pill = tk.Label(
             header,
-            text=f"● v{__version__}",
+            text=f"●  v{__version__}",
             font=("Segoe UI", 8, "bold"),
-            fg=COLOR_SPOTIFY,
+            fg=COLOR_STATUS_OK,
             bg=COLOR_PANEL_HOVER,
             padx=12,
             pady=4,
@@ -619,18 +645,18 @@ class SettingsModal:
         # Header separator
         tk.Frame(self.window, bg=COLOR_CARD_BORDER, height=1).pack(fill=tk.X, side=tk.TOP)
 
-        # 2. Spotify Pill Navigation Bar
+        # 2. Pill Navigation Bar
         nav_bar = tk.Frame(self.window, bg=COLOR_CANVAS, height=44)
         nav_bar.pack(fill=tk.X, padx=24, pady=(14, 10))
 
         self.btn_tab_general = PillButton(
             nav_bar,
-            text="⚙️ General y atajos",
+            text="General y atajos",
             font=("Segoe UI", 9, "bold"),
             bg_color=COLOR_SPOTIFY,
-            fg_color="#000000",
+            fg_color=COLOR_ACCENT_TEXT,
             hover_bg=COLOR_SPOTIFY_HOVER,
-            hover_fg="#000000",
+            hover_fg=COLOR_ACCENT_TEXT,
             padx=20,
             pady=6,
             canvas_bg=COLOR_CANVAS,
@@ -640,7 +666,7 @@ class SettingsModal:
 
         self.btn_tab_vocab = PillButton(
             nav_bar,
-            text="📖 Vocabulario personalizado",
+            text="Vocabulario personalizado",
             font=("Segoe UI", 9, "bold"),
             bg_color=COLOR_PANEL,
             fg_color=COLOR_TEXT_MUTED,
@@ -663,7 +689,7 @@ class SettingsModal:
 
         btn_open_json = PillButton(
             dock,
-            text="📄 Editar config.json",
+            text="Abrir config.json",
             font=("Segoe UI", 9),
             bg_color=COLOR_INPUT_BG,
             fg_color=COLOR_TEXT_MUTED,
@@ -683,14 +709,14 @@ class SettingsModal:
             text="",
             font=("Segoe UI", 9, "bold"),
             bg=COLOR_PANEL,
-            fg=COLOR_SPOTIFY,
+            fg=COLOR_STATUS_OK,
             anchor="w",
         )
         self.toast_lbl.pack(side=tk.LEFT, padx=16, fill=tk.X, expand=True)
 
         btn_cancel = PillButton(
             dock,
-            text="Cerrar sin guardar (Esc)",
+            text="Cerrar (Esc)",
             font=("Segoe UI", 9),
             bg_color=COLOR_INPUT_BG,
             fg_color=COLOR_TEXT_WHITE,
@@ -706,12 +732,12 @@ class SettingsModal:
 
         btn_save = PillButton(
             dock,
-            text="💾 Guardar y aplicar",
+            text="Guardar y aplicar",
             font=("Segoe UI", 9, "bold"),
             bg_color=COLOR_SPOTIFY,
-            fg_color="#000000",
+            fg_color=COLOR_ACCENT_TEXT,
             hover_bg=COLOR_SPOTIFY_HOVER,
-            hover_fg="#000000",
+            hover_fg=COLOR_ACCENT_TEXT,
             padx=24,
             pady=7,
             canvas_bg=COLOR_PANEL,
@@ -753,9 +779,9 @@ class SettingsModal:
 
             self.btn_tab_general.set_colors(
                 bg_color=COLOR_SPOTIFY,
-                fg_color="#000000",
+                fg_color=COLOR_ACCENT_TEXT,
                 hover_bg=COLOR_SPOTIFY_HOVER,
-                hover_fg="#000000",
+                hover_fg=COLOR_ACCENT_TEXT,
                 border_color=None,
             )
             self.btn_tab_vocab.set_colors(
@@ -778,9 +804,9 @@ class SettingsModal:
             )
             self.btn_tab_vocab.set_colors(
                 bg_color=COLOR_SPOTIFY,
-                fg_color="#000000",
+                fg_color=COLOR_ACCENT_TEXT,
                 hover_bg=COLOR_SPOTIFY_HOVER,
-                hover_fg="#000000",
+                hover_fg=COLOR_ACCENT_TEXT,
                 border_color=None,
             )
 
@@ -801,41 +827,41 @@ class SettingsModal:
         # === CARD 1 (LEFT): ATAJOS DE TECLADO (CORE ONLY: 2 KEYS) ===
         card_shortcuts = self._create_card(
             col_left,
-            "⌨️ Atajos de teclado",
-            "Solo 2 atajos oficiales: hablar para dictar y corregir texto seleccionado.",
+            "Atajos de teclado",
+            "Dos atajos oficiales: hablar para dictar y refinar texto seleccionado.",
         )
         self.keycaps_dictation_frame = self._create_hotkey_row(
             card_shortcuts,
             label="Dictado inteligente",
             var=self.var_dictation,
-            help_text="Habla y escribe en cualquier ventana activa (por omisión: win+space)",
+            help_text="Habla y escribe en cualquier ventana activa (predeterminado: win+space)",
         )
         self.keycaps_rewrite_frame = self._create_hotkey_row(
             card_shortcuts,
             label="Reescritura contextual",
             var=self.var_rewrite,
-            help_text="Pule y mejora el texto seleccionado con IA (por omisión: ctrl+shift+space)",
+            help_text="Pule y mejora el texto seleccionado con IA (predeterminado: ctrl+shift+space)",
         )
 
         # === CARD 2 (LEFT): COMPORTAMIENTO DE GRABACIÓN ===
         card_behavior = self._create_card(
             col_left,
-            "⚡ Comportamiento de grabación",
-            "El texto dictado también permanece disponible en tu portapapeles (Ctrl+V).",
+            "Comportamiento de grabación",
+            "El texto dictado permanece disponible en el portapapeles (Ctrl+V).",
         )
         self._create_unit_entry_row(
             card_behavior,
             label="Duración máxima:",
             var=self.var_max_sec,
             unit="segundos",
-            help_text="Tiempo máximo por dictado antes del corte automático (entre 5 y 300 s, por omisión: 60)",
+            help_text="Tiempo máximo por dictado antes del corte automático (entre 5 y 300 s, predeterminado: 60)",
         )
 
         # === CARD 3 (RIGHT): MOTOR Y MODELOS DE INFERENCIA ===
         card_engine = self._create_card(
             col_right,
-            "🧠 Motor y modelos de inferencia",
-            "Configura el motor de reconocimiento de voz y el modelo de lenguaje.",
+            "Motor y modelos de inferencia",
+            "Ordenados por preferencia y calidad (mejor opción primero).",
         )
 
         # Engine Combobox
@@ -844,7 +870,7 @@ class SettingsModal:
             label="Motor de audio:",
             var=self.var_engine,
             values=["CLOUD", "LOCAL"],
-            help_text="CLOUD (Groq Whisper en la nube, ultrarrápido) o LOCAL (en tu equipo sin internet)",
+            help_text="CLOUD (Groq Whisper en la nube) o LOCAL (en tu equipo sin internet)",
         )
         # STT Language Combobox
         self._create_combobox_row(
@@ -859,48 +885,50 @@ class SettingsModal:
             card_engine,
             label="Clave API de Groq:",
             var=self.var_groq_api_key,
-            help_text="Tu clave privada de Groq (se guarda de forma segura en el archivo .env)",
+            help_text="Se guarda localmente de forma segura en el archivo .env",
         )
 
         # 1-Click Key helper link
         groq_link_row = tk.Frame(card_engine, bg=COLOR_PANEL)
-        groq_link_row.pack(fill=tk.X, pady=(2, 6))
+        groq_link_row.pack(fill=tk.X, pady=(2, 8))
         tk.Label(groq_link_row, text="", bg=COLOR_PANEL, width=26).pack(side=tk.LEFT, padx=(0, 10))
         btn_get_key = tk.Button(
             groq_link_row,
-            text="🔑 Obtener clave gratuita en console.groq.com (1 clic)",
+            text="Obtener clave gratuita en console.groq.com",
             font=("Segoe UI", 8, "underline"),
-            fg=COLOR_SPOTIFY,
+            fg=COLOR_SPOTIFY_HOVER,
             bg=COLOR_PANEL,
-            activeforeground=COLOR_SPOTIFY_HOVER,
+            activeforeground=COLOR_TEXT_WHITE,
             activebackground=COLOR_PANEL,
             relief=tk.FLAT,
             cursor="hand2",
             command=lambda: webbrowser.open("https://console.groq.com/keys"),
         )
         btn_get_key.pack(side=tk.LEFT)
-        _bind_hover(btn_get_key, COLOR_PANEL, COLOR_PANEL, COLOR_SPOTIFY, COLOR_SPOTIFY_HOVER)
+        _bind_hover(btn_get_key, COLOR_PANEL, COLOR_PANEL, COLOR_SPOTIFY_HOVER, COLOR_TEXT_WHITE)
 
-        # STT Model
-        self._create_entry_row(
+        # STT Model Dropdown (ranked descending)
+        self._create_model_dropdown_row(
             card_engine,
             label="Modelo de voz (STT):",
             var=self.var_stt_model,
-            help_text="Ejemplos: whisper-large-v3 (máxima precisión) o whisper-large-v3-turbo",
+            options=STT_MODEL_OPTIONS,
+            help_text="Ordenado de mayor precisión a menor latencia",
         )
-        # LLM Model
-        self._create_entry_row(
+        # LLM Model Dropdown (ranked descending)
+        self._create_model_dropdown_row(
             card_engine,
             label="Modelo de lenguaje (LLM):",
             var=self.var_llm_model,
-            help_text="Ejemplos: qwen/qwen3.8-27b (recomendado) u openai/gpt-oss-120b",
+            options=LLM_MODEL_OPTIONS,
+            help_text="Ordenado por preferencia y calidad para puntuación y formato",
         )
 
     def _build_vocab_tab(self, parent: tk.Frame) -> None:
-        """Build custom vocabulary management with Spotify card aesthetics."""
+        """Build custom vocabulary management with clean graphite card aesthetics."""
         card_vocab = self._create_card(
             parent,
-            "📖 Diccionario de jerga técnica y términos propios",
+            "Diccionario de jerga técnica y términos propios",
             f"Hasta {MAX_VOCABULARY_TERMS} palabras, nombres o siglas (un término por línea) para mejorar el reconocimiento fonético.",
         )
 
@@ -982,7 +1010,7 @@ class SettingsModal:
         tk.Label(
             outer,
             text=title,
-            font=("Segoe UI", 10, "bold"),
+            font=("Georgia", 11, "bold"),
             fg=COLOR_TEXT_WHITE,
             bg=COLOR_PANEL,
             anchor="w",
@@ -1319,29 +1347,77 @@ class SettingsModal:
         def toggle_mask() -> None:
             if is_visible[0]:
                 entry.configure(show="*")
-                eye_btn.configure(text="👁️")
+                eye_btn.configure(text="Mostrar")
                 is_visible[0] = False
             else:
                 entry.configure(show="")
-                eye_btn.configure(text="🔒")
+                eye_btn.configure(text="Ocultar")
                 is_visible[0] = True
 
         eye_btn = tk.Button(
             entry_container,
-            text="👁️",
+            text="Mostrar",
             font=("Segoe UI", 8),
             bg=COLOR_INPUT_BG,
-            fg=COLOR_TEXT_WHITE,
+            fg=COLOR_TEXT_MUTED,
             activebackground=COLOR_PANEL_HOVER,
             activeforeground=COLOR_TEXT_WHITE,
             relief=tk.FLAT,
-            padx=8,
+            highlightthickness=1,
+            highlightbackground=COLOR_INPUT_BORDER,
+            padx=10,
             pady=3,
             cursor="hand2",
             command=toggle_mask,
         )
         eye_btn.pack(side=tk.LEFT, padx=(6, 0))
-        _bind_hover(eye_btn, COLOR_INPUT_BG, COLOR_PANEL_HOVER, COLOR_TEXT_WHITE, COLOR_TEXT_WHITE)
+        _bind_hover(eye_btn, COLOR_INPUT_BG, COLOR_PANEL_HOVER, COLOR_TEXT_MUTED, COLOR_TEXT_WHITE)
+        pack_help()
+
+    def _create_model_dropdown_row(
+        self,
+        parent: tk.Frame,
+        label: str,
+        var: tk.StringVar,
+        options: list[tuple[str, str]],
+        help_text: str = "",
+    ) -> None:
+        """Create a ranked model selector dropdown preserving exact model IDs in var."""
+        outer_container, pack_help = self._create_labeled_row(parent, label, help_text)
+
+        id_to_label = {model_id: disp for model_id, disp in options}
+        label_to_id = {disp: model_id for model_id, disp in options}
+        display_values = [disp for _, disp in options]
+
+        current_id = var.get().strip()
+        if current_id and current_id not in id_to_label:
+            custom_label = f"{current_id}  ·  Personalizado"
+            id_to_label[current_id] = custom_label
+            label_to_id[custom_label] = current_id
+            display_values.append(custom_label)
+
+        display_var = tk.StringVar(
+            value=id_to_label.get(current_id, display_values[0] if display_values else "")
+        )
+        if not current_id and options:
+            var.set(options[0][0])
+
+        combo = ttk.Combobox(
+            outer_container,
+            textvariable=display_var,
+            values=display_values,
+            state="readonly",
+            style="Dark.TCombobox",
+            font=("Segoe UI", 9),
+        )
+        combo.pack(fill=tk.X, expand=True)
+
+        def _on_select(_event: tk.Event) -> None:
+            selected_label = display_var.get()
+            selected_id = label_to_id.get(selected_label, selected_label)
+            var.set(selected_id)
+
+        combo.bind("<<ComboboxSelected>>", _on_select)
         pack_help()
 
     def _create_combobox_row(

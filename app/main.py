@@ -32,7 +32,9 @@ from app.config import is_valid_groq_api_key, load_config
 from app.contracts import AppConfig, AppState
 from app.engine.engine_manager import EngineManager
 from app.llm.context import (
+    build_asr_context_prompt,
     get_foreground_app_info,
+    get_foreground_window_context,
     get_selected_text,
     is_current_process_elevated,
 )
@@ -63,6 +65,7 @@ class MorocoVoiceApplication:
         self._is_shutting_down = False
         self._worker_lock = threading.Lock()
         self._active_job_id = 0
+        self._current_context_prompt = ""
 
         # Subsystems
         self.hud = FloatingHUD(root, bottom_margin_px=config.hud_bottom_margin_px)
@@ -227,7 +230,7 @@ class MorocoVoiceApplication:
                 return
 
             self._dispatch_hud(AppState.PROCESSING, "Procesando audio...")
-            self._enqueue_processing(audio_buffer)
+            self._enqueue_processing(audio_buffer, context_prompt=self._current_context_prompt)
         else:
             # Check UIPI elevation of target window before starting
             app_name, pid, is_target_elev = get_foreground_app_info()
@@ -235,6 +238,17 @@ class MorocoVoiceApplication:
                 logger.warning("Target app %s is elevated. UIPI prevents injection.", app_name)
                 self._dispatch_uipi_alert()
                 return
+
+            try:
+                win_ctx = get_foreground_window_context()
+                self._current_context_prompt = build_asr_context_prompt(
+                    window_title=win_ctx.get("window_title", ""),
+                    process_name=win_ctx.get("process_name", app_name),
+                    window_class=win_ctx.get("window_class", ""),
+                )
+            except Exception as ctx_exc:
+                logger.debug("ASR context capture skipped: %s", ctx_exc)
+                self._current_context_prompt = build_asr_context_prompt(process_name=app_name)
 
             play_sound_blip()
             self._dispatch_hud(AppState.RECORDING, "Escuchando...")
@@ -261,7 +275,7 @@ class MorocoVoiceApplication:
             AppState.PROCESSING,
             f"Límite de {self.config.max_recording_seconds} s alcanzado; procesando...",
         )
-        self._enqueue_processing(audio_buffer)
+        self._enqueue_processing(audio_buffer, context_prompt=self._current_context_prompt)
 
     def _on_silence_cutoff_reached(self) -> None:
         """Callback when VAD detects silence_threshold_seconds of silence after speech."""
@@ -273,9 +287,9 @@ class MorocoVoiceApplication:
             return
 
         self._dispatch_hud(AppState.PROCESSING, "Procesando...")
-        self._enqueue_processing(audio_buffer)
+        self._enqueue_processing(audio_buffer, context_prompt=self._current_context_prompt)
 
-    def _enqueue_processing(self, audio_buffer) -> None:
+    def _enqueue_processing(self, audio_buffer, context_prompt: str = "") -> None:
         """Queue worker thread for STT and text injection with LIFO replacement policy."""
         with self._worker_lock:
             self._active_job_id += 1
@@ -289,7 +303,9 @@ class MorocoVoiceApplication:
             try:
                 # Step 1: STT
                 try:
-                    transcription = self.engine_mgr.transcribe(audio_buffer)
+                    transcription = self.engine_mgr.transcribe(
+                        audio_buffer, context_prompt=context_prompt
+                    )
                 except Exception as e:
                     logger.error("Transcription error in worker: %s", e)
                     self._dispatch_hud(

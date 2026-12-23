@@ -65,3 +65,36 @@ def test_vocabulary_post_processing_corrections():
     raw_4 = "este reporte es para el equipo"
     assert apply_vocabulary_post_processing(raw_4, vocab) == "este reporte es para el equipo"
 
+
+def test_engine_manager_compose_initial_prompt():
+    """Verify EngineManager merges custom vocabulary and active-window ASR priming context."""
+    from unittest.mock import MagicMock
+
+    import numpy as np
+
+    from app.contracts import AppConfig, AudioEngineType, TranscriptionResult
+    from app.engine.engine_manager import EngineManager
+
+    cfg = AppConfig(engine=AudioEngineType.LOCAL, groq_api_key="")
+    mgr = EngineManager(cfg)
+    mgr.initial_prompt = "MorocoVoice, GitHub"
+
+    assert mgr._compose_initial_prompt() == "MorocoVoice, GitHub"
+    assert (
+        mgr._compose_initial_prompt("Contexto: code - main.py")
+        == "MorocoVoice, GitHub. Contexto: code - main.py"
+    )
+
+    mgr.initial_prompt = ""
+    assert mgr._compose_initial_prompt("Contexto: code - main.py") == "Contexto: code - main.py"
+
+    mgr.initial_prompt = "MorocoVoice"
+    mgr.local_engine = MagicMock()
+    mgr.local_engine.transcribe.return_value = TranscriptionResult(
+        text="hola", language="es", duration_ms=10.0, confidence=1.0, engine=AudioEngineType.LOCAL
+    )
+    mgr.transcribe(np.zeros(512, dtype=np.float32), context_prompt="Contexto: outlook - Correo")
+    mgr.local_engine.transcribe.assert_called_once()
+    _, kwargs = mgr.local_engine.transcribe.call_args
+    assert kwargs["initial_prompt"] == "MorocoVoice. Contexto: outlook - Correo"
+

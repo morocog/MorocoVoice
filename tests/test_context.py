@@ -61,3 +61,38 @@ def test_is_process_elevated_returns_true_on_access_denied():
          patch("ctypes.GetLastError", return_value=5), \
          patch("ctypes.windll.kernel32.CloseHandle"):
         assert is_process_elevated(9999) is True
+
+
+def test_get_foreground_window_context_shape():
+    """Verify get_foreground_window_context returns expected string keys."""
+    from app.llm.context import get_foreground_window_context
+
+    ctx = get_foreground_window_context()
+    assert set(ctx.keys()) == {"process_name", "window_title", "window_class"}
+    assert all(isinstance(v, str) for v in ctx.values())
+
+
+def test_build_asr_context_prompt_sanitizes_and_caps():
+    """Verify build_asr_context_prompt formats cleanly, ignores placeholders, and enforces max_chars."""
+    from app.llm.context import build_asr_context_prompt
+
+    assert build_asr_context_prompt() == ""
+    assert build_asr_context_prompt(process_name="unknown.exe") == ""
+
+    prompt = build_asr_context_prompt(
+        process_name="Code.exe",
+        window_title="PENDIENTES.md  -  MorocoVoice\n\tVisual Studio Code",
+        window_class="Chrome_WidgetWin_1",
+    )
+    assert prompt == "Contexto: code - PENDIENTES.md - MorocoVoice Visual Studio Code"
+
+    fallback = build_asr_context_prompt(process_name="notepad.exe", window_class="Notepad")
+    assert fallback == "Contexto: notepad - Notepad"
+
+    long_prompt = build_asr_context_prompt(
+        process_name="chrome.exe",
+        window_title="A" * 200,
+        max_chars=120,
+    )
+    assert len(long_prompt) <= 120
+    assert long_prompt.endswith("...")
