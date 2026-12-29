@@ -52,6 +52,9 @@ class TranscriptionResult:
     duration_ms: float
     confidence: float
     engine: AudioEngineType
+    no_speech_prob: float | None = None
+    avg_logprob: float | None = None
+    suppressed_segments: int = 0
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,10 @@ class AppConfig:
     stt_language: str = "es"
     silence_threshold_seconds: float = 1.2
     energy_rms_threshold: float = 0.015
+    input_device_index: int | None = None
+    input_device_name: str = ""
+    noise_suppression_enabled: bool = True
+    noise_suppression_strength: float = 0.6
 
 
 class MorocoVoiceException(Exception):

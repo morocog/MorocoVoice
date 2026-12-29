@@ -26,6 +26,7 @@ try:
 except Exception:
     pass
 
+from app.audio.dsp import process_audio
 from app.audio.recorder import AudioRecorder
 from app.audio.vad import VoiceActivityDetector
 from app.config import is_valid_groq_api_key, load_config
@@ -77,6 +78,7 @@ class MorocoVoiceApplication:
             vad=self.vad,
             max_duration_seconds=config.max_recording_seconds,
             silence_cutoff_seconds=config.silence_threshold_seconds,
+            input_device_index=config.input_device_index,
             on_max_duration_reached=self._on_max_recording_reached,
             on_silence_cutoff=self._on_silence_cutoff_reached,
         )
@@ -120,6 +122,7 @@ class MorocoVoiceApplication:
         self.settings_modal.current_config = new_config
         self.recorder.max_duration_seconds = new_config.max_recording_seconds
         self.recorder.silence_cutoff_seconds = new_config.silence_threshold_seconds
+        self.recorder.input_device_index = new_config.input_device_index
         self.hotkeys.update_shortcuts(
             dictation=new_config.hotkey_dictation,
             rewrite=new_config.hotkey_rewrite,
@@ -301,10 +304,18 @@ class MorocoVoiceApplication:
                 return
 
             try:
+                # Step 0: Optional lightweight DSP noise suppression (high-pass + STFT)
+                processed_audio = process_audio(
+                    audio_buffer,
+                    sample_rate=self.config.sample_rate,
+                    enabled=self.config.noise_suppression_enabled,
+                    strength=self.config.noise_suppression_strength,
+                )
+
                 # Step 1: STT
                 try:
                     transcription = self.engine_mgr.transcribe(
-                        audio_buffer, context_prompt=context_prompt
+                        processed_audio, context_prompt=context_prompt
                     )
                 except Exception as e:
                     logger.error("Transcription error in worker: %s", e)

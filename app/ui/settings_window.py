@@ -28,6 +28,7 @@ from app.config import (
 from app.contracts import AppConfig, AudioEngineType
 from app.engine.engine_manager import MAX_VOCABULARY_TERMS, load_raw_vocabulary_terms
 from app.logging_setup import get_logger
+from app.ui.audio_test_panel import AudioTestPanel
 
 logger = get_logger("settings_ui")
 
@@ -430,13 +431,20 @@ class SettingsModal:
         self.var_llm_model = tk.StringVar()
         self.var_max_sec = tk.IntVar()
         self.var_delay_ms = tk.IntVar()
+        self.var_input_device_index = tk.StringVar()
+        self.var_input_device_name = tk.StringVar()
+        self.var_noise_suppression_enabled = tk.BooleanVar(value=True)
+        self.var_noise_suppression_strength = tk.DoubleVar(value=0.6)
 
         # Tab containers
         self.active_tab = "general"
         self.tab_general_frame: tk.Frame | None = None
+        self.tab_audio_frame: tk.Frame | None = None
         self.tab_vocab_frame: tk.Frame | None = None
         self.btn_tab_general: PillButton | None = None
+        self.btn_tab_audio: PillButton | None = None
         self.btn_tab_vocab: PillButton | None = None
+        self.audio_test_panel: AudioTestPanel | None = None
 
         # Keycap preview frames
         self.keycaps_dictation_frame: tk.Frame | None = None
@@ -453,6 +461,11 @@ class SettingsModal:
         self.var_llm_model.set(cfg.groq_llm_model or "qwen/qwen3.8-27b")
         self.var_max_sec.set(cfg.max_recording_seconds or 60)
         self.var_delay_ms.set(cfg.clipboard_restore_delay_ms or 80)
+        dev_idx = getattr(cfg, "input_device_index", None)
+        self.var_input_device_index.set("" if dev_idx is None else str(dev_idx))
+        self.var_input_device_name.set(getattr(cfg, "input_device_name", "") or "")
+        self.var_noise_suppression_enabled.set(bool(getattr(cfg, "noise_suppression_enabled", True)))
+        self.var_noise_suppression_strength.set(float(getattr(cfg, "noise_suppression_strength", 0.6)))
 
     def show(self) -> None:
         """Construct and display the settings modal, preserving unsaved edits if already open."""
@@ -664,6 +677,22 @@ class SettingsModal:
         )
         self.btn_tab_general.pack(side=tk.LEFT, padx=(0, 10))
 
+        self.btn_tab_audio = PillButton(
+            nav_bar,
+            text="Audio y supresión",
+            font=("Segoe UI", 9, "bold"),
+            bg_color=COLOR_PANEL,
+            fg_color=COLOR_TEXT_MUTED,
+            hover_bg=COLOR_PANEL_HOVER,
+            hover_fg=COLOR_TEXT_WHITE,
+            border_color=COLOR_CARD_BORDER,
+            padx=20,
+            pady=6,
+            canvas_bg=COLOR_CANVAS,
+            command=lambda: self._switch_tab("audio"),
+        )
+        self.btn_tab_audio.pack(side=tk.LEFT, padx=(0, 10))
+
         self.btn_tab_vocab = PillButton(
             nav_bar,
             text="Vocabulario personalizado",
@@ -753,6 +782,39 @@ class SettingsModal:
         self.tab_general_frame = tk.Frame(content_container, bg=COLOR_CANVAS)
         self._build_general_tab(self.tab_general_frame)
 
+        # Tab Audio & Noise Suppression Frame
+        self.tab_audio_frame = tk.Frame(content_container, bg=COLOR_CANVAS)
+        self.audio_test_panel = AudioTestPanel(
+            self.tab_audio_frame,
+            colors={
+                "canvas": COLOR_CANVAS,
+                "panel": COLOR_PANEL,
+                "panel_hover": COLOR_PANEL_HOVER,
+                "border": COLOR_CARD_BORDER,
+                "input_bg": COLOR_INPUT_BG,
+                "accent": COLOR_SPOTIFY,
+                "accent_hover": COLOR_SPOTIFY_HOVER,
+                "accent_text": COLOR_ACCENT_TEXT,
+                "ok": COLOR_STATUS_OK,
+                "white": COLOR_TEXT_WHITE,
+                "muted": COLOR_TEXT_MUTED,
+                "hint": COLOR_TEXT_HINT,
+                "danger": COLOR_DANGER,
+                "gold": COLOR_GOLD,
+            },
+            pill_button_cls=PillButton,
+            var_device_index=self.var_input_device_index,
+            var_device_name=self.var_input_device_name,
+            var_suppression_enabled=self.var_noise_suppression_enabled,
+            var_suppression_strength=self.var_noise_suppression_strength,
+            get_groq_credentials=lambda: (
+                self.var_groq_api_key.get().strip(),
+                self.var_stt_model.get().strip() or "whisper-large-v3",
+                self.var_stt_language.get().strip() or "es",
+            ),
+            sample_rate=getattr(self.current_config, "sample_rate", 16000) or 16000,
+        )
+
         # Tab Vocab Frame
         self.tab_vocab_frame = tk.Frame(content_container, bg=COLOR_CANVAS)
         self._build_vocab_tab(self.tab_vocab_frame)
@@ -770,45 +832,47 @@ class SettingsModal:
                 pass
 
     def _switch_tab(self, tab_name: str) -> None:
-        """Switch between General and Vocabulary tabs with smooth Spotify pill transitions."""
+        """Switch between General, Audio, and Vocabulary tabs with smooth pill transitions."""
         self._cancel_active_capture()
         self.active_tab = tab_name
-        if tab_name == "general":
-            self.tab_vocab_frame.pack_forget()
-            self.tab_general_frame.pack(fill=tk.BOTH, expand=True)
 
-            self.btn_tab_general.set_colors(
-                bg_color=COLOR_SPOTIFY,
-                fg_color=COLOR_ACCENT_TEXT,
-                hover_bg=COLOR_SPOTIFY_HOVER,
-                hover_fg=COLOR_ACCENT_TEXT,
-                border_color=None,
-            )
-            self.btn_tab_vocab.set_colors(
-                bg_color=COLOR_PANEL,
-                fg_color=COLOR_TEXT_MUTED,
-                hover_bg=COLOR_PANEL_HOVER,
-                hover_fg=COLOR_TEXT_WHITE,
-                border_color=COLOR_CARD_BORDER,
-            )
-        else:
-            self.tab_general_frame.pack_forget()
-            self.tab_vocab_frame.pack(fill=tk.BOTH, expand=True)
+        # Stop live microphone monitor when leaving Audio tab
+        if tab_name != "audio" and self.audio_test_panel is not None:
+            self.audio_test_panel.stop_monitoring()
 
-            self.btn_tab_general.set_colors(
-                bg_color=COLOR_PANEL,
-                fg_color=COLOR_TEXT_MUTED,
-                hover_bg=COLOR_PANEL_HOVER,
-                hover_fg=COLOR_TEXT_WHITE,
-                border_color=COLOR_CARD_BORDER,
-            )
-            self.btn_tab_vocab.set_colors(
-                bg_color=COLOR_SPOTIFY,
-                fg_color=COLOR_ACCENT_TEXT,
-                hover_bg=COLOR_SPOTIFY_HOVER,
-                hover_fg=COLOR_ACCENT_TEXT,
-                border_color=None,
-            )
+        for frame in (self.tab_general_frame, self.tab_audio_frame, self.tab_vocab_frame):
+            if frame is not None:
+                frame.pack_forget()
+
+        tab_map = [
+            ("general", self.tab_general_frame, self.btn_tab_general),
+            ("audio", self.tab_audio_frame, self.btn_tab_audio),
+            ("vocab", self.tab_vocab_frame, self.btn_tab_vocab),
+        ]
+        for name, frame, btn in tab_map:
+            if name == tab_name:
+                if frame is not None:
+                    frame.pack(fill=tk.BOTH, expand=True)
+                if btn is not None:
+                    btn.set_colors(
+                        bg_color=COLOR_SPOTIFY,
+                        fg_color=COLOR_ACCENT_TEXT,
+                        hover_bg=COLOR_SPOTIFY_HOVER,
+                        hover_fg=COLOR_ACCENT_TEXT,
+                        border_color=None,
+                    )
+            else:
+                if btn is not None:
+                    btn.set_colors(
+                        bg_color=COLOR_PANEL,
+                        fg_color=COLOR_TEXT_MUTED,
+                        hover_bg=COLOR_PANEL_HOVER,
+                        hover_fg=COLOR_TEXT_WHITE,
+                        border_color=COLOR_CARD_BORDER,
+                    )
+
+        if tab_name == "audio" and self.audio_test_panel is not None:
+            self.audio_test_panel.start_monitoring()
 
     def _build_general_tab(self, parent: tk.Frame) -> None:
         """Build general settings with a 2-column grid layout for zero-scroll comfort."""
@@ -1517,6 +1581,9 @@ class SettingsModal:
     def _on_cancel(self) -> None:
         """Close modal cleanly and cancel pending timers."""
         self._cancel_active_capture()
+        if self.audio_test_panel is not None:
+            self.audio_test_panel.stop_monitoring()
+            self.audio_test_panel = None
         if self.window:
             for timer_id in (self._toast_timer_id, self._close_timer_id):
                 if timer_id is not None:
@@ -1652,6 +1719,8 @@ class SettingsModal:
                     pass
 
             # Update user settings and clean legacy keys
+            dev_idx_raw = self.var_input_device_index.get().strip()
+            dev_idx_val = int(dev_idx_raw) if dev_idx_raw.isdigit() else None
             cfg_dict.pop("hotkey_settings", None)
             cfg_dict.pop("hotkey_diagnostics", None)
             cfg_dict.update(
@@ -1664,6 +1733,12 @@ class SettingsModal:
                     "groq_llm_model": llm_model,
                     "max_recording_seconds": max_sec,
                     "clipboard_restore_delay_ms": delay_ms,
+                    "input_device_index": dev_idx_val,
+                    "input_device_name": self.var_input_device_name.get().strip(),
+                    "noise_suppression_enabled": bool(self.var_noise_suppression_enabled.get()),
+                    "noise_suppression_strength": round(
+                        float(self.var_noise_suppression_strength.get()), 2
+                    ),
                 }
             )
 

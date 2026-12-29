@@ -23,6 +23,32 @@ SAMPLE_RATE = 16000
 BLOCK_SIZE = 512  # 32 ms chunk at 16 kHz
 
 
+def list_input_devices() -> list[tuple[int | None, str]]:
+    """Return available audio input devices as (device_index, display_label).
+
+    The first entry is always ``(None, "Sistema predeterminado")`` so callers
+    can fall back cleanly to the OS default microphone.
+    """
+    devices: list[tuple[int | None, str]] = [(None, "Sistema predeterminado")]
+    try:
+        all_devs = sd.query_devices()
+        seen_names: set[str] = set()
+        for idx, dev in enumerate(all_devs):
+            max_in = int(dev.get("max_input_channels", 0) or 0)
+            if max_in <= 0:
+                continue
+            name = str(dev.get("name", f"Micrófono {idx}")).strip()
+            # Keep first occurrence per host API name to reduce duplicate noise
+            key = name.lower()
+            if key in seen_names:
+                continue
+            seen_names.add(key)
+            devices.append((idx, f"{name}"))
+    except Exception as e:
+        logger.warning("Could not enumerate audio input devices: %s", e)
+    return devices
+
+
 class AudioRecorder:
     """Thread-safe microphone recorder with automatic duration limits."""
 
@@ -34,6 +60,7 @@ class AudioRecorder:
         silence_cutoff_seconds: float = 1.2,
         vad: VoiceActivityDetector | None = None,
         head_preroll_chunks: int = 2,
+        input_device_index: int | None = None,
         on_max_duration_reached: Callable[[], None] | None = None,
         on_silence_cutoff: Callable[[], None] | None = None,
     ) -> None:
@@ -43,6 +70,7 @@ class AudioRecorder:
         self.silence_cutoff_seconds = silence_cutoff_seconds
         self.vad = vad
         self.head_preroll_chunks = max(0, head_preroll_chunks)
+        self.input_device_index = input_device_index
         self.on_max_duration_reached = on_max_duration_reached
         self.on_silence_cutoff = on_silence_cutoff
 
@@ -75,15 +103,22 @@ class AudioRecorder:
                 self.vad.reset()
 
             try:
-                self._stream = sd.InputStream(
-                    samplerate=self.sample_rate,
-                    blocksize=self.block_size,
-                    channels=1,
-                    dtype="float32",
-                    callback=self._audio_callback,
-                )
+                stream_kwargs: dict[str, object] = {
+                    "samplerate": self.sample_rate,
+                    "blocksize": self.block_size,
+                    "channels": 1,
+                    "dtype": "float32",
+                    "callback": self._audio_callback,
+                }
+                if self.input_device_index is not None:
+                    stream_kwargs["device"] = self.input_device_index
+                self._stream = sd.InputStream(**stream_kwargs)
                 self._stream.start()
-                logger.info("Audio recording stream started at %d Hz.", self.sample_rate)
+                logger.info(
+                    "Audio recording stream started at %d Hz (device=%s).",
+                    self.sample_rate,
+                    self.input_device_index if self.input_device_index is not None else "default",
+                )
             except Exception as e:
                 self._is_recording = False
                 logger.error("Failed to start sounddevice InputStream: %s", e)
